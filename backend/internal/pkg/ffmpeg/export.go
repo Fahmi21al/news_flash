@@ -292,21 +292,40 @@ func renderSlideWithAudio(tempDir string, index int, slide SlideData, overlayPat
 			if writeErr := os.WriteFile(imgPath, imgBytes, 0644); writeErr != nil {
 				return "", fmt.Errorf("failed to write image for slide %d: %v", index+1, writeErr)
 			}
-		} else {
+		} else if strings.HasPrefix(slide.ImageURL, "http://") || strings.HasPrefix(slide.ImageURL, "https://") {
 			// Download from URL — return error if download fails
 			if dlErr := downloadFile(slide.ImageURL, imgPath); dlErr != nil {
 				return "", fmt.Errorf("failed to download image for slide %d from %q: %v", index+1, slide.ImageURL, dlErr)
 			}
+		} else {
+			// Local file path — read and copy directly
+			data, readErr := os.ReadFile(slide.ImageURL)
+			if readErr != nil {
+				return "", fmt.Errorf("failed to read local image for slide %d: %v", index+1, readErr)
+			}
+			if writeErr := os.WriteFile(imgPath, data, 0644); writeErr != nil {
+				return "", fmt.Errorf("failed to copy local image for slide %d: %v", index+1, writeErr)
+			}
+			log.Printf("[FFmpeg] Slide %d: image loaded from local file", index+1)
 		}
 		// Verify the file was actually created and is not empty
 		if fi, statErr := os.Stat(imgPath); statErr != nil || fi.Size() == 0 {
 			return "", fmt.Errorf("image file missing or empty for slide %d (url: %q)", index+1, slide.ImageURL)
 		}
-		// Loop image for the audio duration at forced 30fps
+
+		// Apply slow, smooth cinematic camera drift (floating camera effect) without high-frequency shake
+		vfScaleMotion := fmt.Sprintf(
+			"scale=1242:2208:force_original_aspect_ratio=increase,crop=%d:%d:"+
+				"'((in_w-%d)/2)+(((in_w-%d)/2)-10)*sin(t*0.08)':"+
+				"'((in_h-%d)/2)+(((in_h-%d)/2)-10)*cos(t*0.08)'",
+			renderWidth, renderHeight, renderWidth, renderWidth, renderHeight, renderHeight,
+		)
+
+		// Loop image for the audio duration at forced 30fps with motion filter
 		cmd := exec.Command(getFFmpegPath(), "-y",
 			"-loop", "1", "-i", imgPath,
 			"-t", durationStr,
-			"-vf", vfScale,
+			"-vf", vfScaleMotion,
 			"-r", fmt.Sprintf("%d", renderFPS),
 			"-c:v", "libx264", "-preset", renderPreset, "-crf", renderCRF,
 			"-pix_fmt", "yuv420p", "-an",
@@ -594,7 +613,46 @@ func ConcatSlides(req ConcatRequest) (string, error) {
 		backsoundPath := filepath.Join(tempDir, "backsound_raw")
 		isLocalFile := !strings.HasPrefix(req.BacksoundURL, "http://") && !strings.HasPrefix(req.BacksoundURL, "https://")
 		if isLocalFile {
-			data, readErr := os.ReadFile(req.BacksoundURL)
+			resolvedPath := req.BacksoundURL
+			normalizedURL := strings.ReplaceAll(req.BacksoundURL, `\`, `/`)
+			cleanPath := normalizedURL
+			if strings.HasPrefix(normalizedURL, "backend/") {
+				cleanPath = strings.TrimPrefix(normalizedURL, "backend/")
+			}
+
+			candidates := []string{
+				req.BacksoundURL,
+				cleanPath,
+				filepath.Join("assets", cleanPath),
+				filepath.Join("backend", "assets", cleanPath),
+				filepath.Join("backend", cleanPath),
+				filepath.Join("assets", req.BacksoundURL),
+				filepath.Join("backend", "assets", req.BacksoundURL),
+				filepath.Join("backend", req.BacksoundURL),
+			}
+
+			found := false
+			for _, cand := range candidates {
+				if _, err := os.Stat(cand); err == nil {
+					resolvedPath = cand
+					found = true
+					break
+				}
+			}
+
+			if !found {
+				for _, fallback := range []string{
+					filepath.Join("assets", "backsound.mp3"),
+					filepath.Join("backend", "assets", "backsound.mp3"),
+				} {
+					if _, err := os.Stat(fallback); err == nil {
+						resolvedPath = fallback
+						break
+					}
+				}
+			}
+			log.Printf("[FFmpeg] Resolving local backsound path to: %s", resolvedPath)
+			data, readErr := os.ReadFile(resolvedPath)
 			if readErr != nil {
 				log.Printf("[FFmpeg] ⚠️ Backsound local read failed, skipping: %v", readErr)
 				return concatOutputPath, nil

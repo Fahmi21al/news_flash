@@ -457,13 +457,13 @@ func (s *Scheduler) processOneVideo(schedule ScheduleEntry, videoIdx int, config
 
 	// ── Step 4: Duplicate check ───────────────────────────────────────────
 	log.Printf("%s 🔍 Step 4: Checking for duplicate article...", tag)
-	if IsDuplicateTitle(article.Title) {
-		reason := fmt.Sprintf("duplicate article already published in last 24h: \"%s\"", article.Title)
+	if IsDuplicateArticle(article.Title, article.URL) {
+		reason := fmt.Sprintf("duplicate article already published: \"%s\" (%s)", article.Title, article.URL)
 		log.Printf("%s 🚫 %s", tag, reason)
 		// Try to find next non-duplicate article
 		foundAlternative := false
 		for i := 1; i < len(prioritized); i++ {
-			if !IsDuplicateTitle(prioritized[i].Title) {
+			if !IsDuplicateArticle(prioritized[i].Title, prioritized[i].URL) {
 				article = prioritized[i]
 				matchedKeyword = matchedKeywords[i]
 				log.Printf("%s ♻️  Switched to alternative: %s", tag, article.Title)
@@ -473,14 +473,15 @@ func (s *Scheduler) processOneVideo(schedule ScheduleEntry, videoIdx int, config
 		}
 		if !foundAlternative {
 			LogResultFull(HistoryEntry{
-				ScheduleID: schedule.ID,
-				Time:       schedule.Time,
-				VideoIndex: videoIdx,
-				Source:     source,
-				Category:   category,
-				Title:      article.Title,
-				Status:     "failed",
-				Error:      reason,
+				ScheduleID:    schedule.ID,
+				Time:          schedule.Time,
+				VideoIndex:    videoIdx,
+				Source:        source,
+				Category:      category,
+				Title:         article.Title,
+				OriginalTitle: article.Title,
+				Status:        "failed",
+				Error:         reason,
 			})
 			return fmt.Errorf("%s", reason)
 		}
@@ -510,6 +511,7 @@ func (s *Scheduler) processOneVideo(schedule ScheduleEntry, videoIdx int, config
 			Source:         source,
 			Category:       category,
 			Title:          article.Title,
+			OriginalTitle:  article.Title,
 			ArticleURL:     article.URL,
 			MatchedKeyword: matchedKeyword,
 			Status:         "failed",
@@ -680,6 +682,7 @@ func (s *Scheduler) processOneVideo(schedule ScheduleEntry, videoIdx int, config
 				Source:         source,
 				Category:       category,
 				Title:          script.Title,
+				OriginalTitle:  article.Title,
 				ArticleURL:     article.URL,
 				MatchedKeyword: matchedKeyword,
 				Status:         "failed",
@@ -698,21 +701,22 @@ func (s *Scheduler) processOneVideo(schedule ScheduleEntry, videoIdx int, config
 		TitleText:  script.Title,
 	})
 	if err != nil {
-		log.Printf("%s ❌ Concat failed: %v", tag, err)
-		LogResultFull(HistoryEntry{
-			ScheduleID:     schedule.ID,
-			Time:           schedule.Time,
-			VideoIndex:     videoIdx,
-			Source:         source,
-			Category:       category,
-			Title:          script.Title,
-			ArticleURL:     article.URL,
-			MatchedKeyword: matchedKeyword,
-			Status:         "failed",
-			Error:          "concat: " + err.Error(),
-		})
-		return fmt.Errorf("concat failed: %v", err)
-	}
+			log.Printf("%s ❌ Concat failed: %v", tag, err)
+			LogResultFull(HistoryEntry{
+				ScheduleID:     schedule.ID,
+				Time:           schedule.Time,
+				VideoIndex:     videoIdx,
+				Source:         source,
+				Category:       category,
+				Title:          script.Title,
+				OriginalTitle:  article.Title,
+				ArticleURL:     article.URL,
+				MatchedKeyword: matchedKeyword,
+				Status:         "failed",
+				Error:          "concat: " + err.Error(),
+			})
+			return fmt.Errorf("concat failed: %v", err)
+		}
 	log.Printf("%s ✅ Final video: %s", tag, finalPath)
 
 	// ── Step 9: Generate metadata ─────────────────────────────────────────
@@ -741,6 +745,7 @@ func (s *Scheduler) processOneVideo(schedule ScheduleEntry, videoIdx int, config
 			Source:         source,
 			Category:       category,
 			Title:          title,
+			OriginalTitle:  article.Title,
 			ArticleURL:     article.URL,
 			MatchedKeyword: matchedKeyword,
 			Status:         "failed",
@@ -767,6 +772,7 @@ func (s *Scheduler) processOneVideo(schedule ScheduleEntry, videoIdx int, config
 			Source:         source,
 			Category:       category,
 			Title:          title,
+			OriginalTitle:  article.Title,
 			ArticleURL:     article.URL,
 			MatchedKeyword: matchedKeyword,
 			Status:         "failed",
@@ -794,6 +800,7 @@ func (s *Scheduler) processOneVideo(schedule ScheduleEntry, videoIdx int, config
 		Source:         source,
 		Category:       category,
 		Title:          title,
+		OriginalTitle:  article.Title,
 		ArticleURL:     article.URL,
 		MatchedKeyword: matchedKeyword,
 		YouTubeURL:     uploadResult.URL,

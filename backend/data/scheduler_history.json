@@ -2138,6 +2138,46 @@
         "https://videos.pexels.com/video-files/37883064/16072717_360_640_30fps.mp4"
       ],
       "completed_at": "2026-07-02T18:11:06.6363941+07:00"
+    },
+    {
+      "id": "35b8e937-055a-4f16-862f-6f67e448546a",
+      "schedule_id": "a1912e47-191e-448c-b8f3-172afcccf70d",
+      "time": "21:40",
+      "video_index": 0,
+      "source": "CNN Indonesia",
+      "category": "Olahraga",
+      "title": "Lionel Messi Digeledah di Bandara AS 😱",
+      "original_title": "Viral Messi Tertawa Saat Digeledah Petugas Bandara Amerika Serikat",
+      "article_url": "https://www.cnnindonesia.com/olahraga/20260702211715-142-1376246/viral-messi-tertawa-saat-digeledah-petugas-bandara-amerika-serikat",
+      "matched_keyword": "viral",
+      "youtube_url": "https://youtube.com/shorts/NgsE8F6S1lw",
+      "status": "success",
+      "duration": "1m10s",
+      "used_video_urls": [
+        "https://videos.pexels.com/video-files/34782571/14746193_360_640_120fps.mp4",
+        "https://videos.pexels.com/video-files/37130621/15730154_360_640_24fps.mp4"
+      ],
+      "completed_at": "2026-07-02T21:41:37.9029006+07:00"
+    },
+    {
+      "id": "e586fd1c-4fa4-4866-b912-3d69c5a47f97",
+      "schedule_id": "41b5439c-3eba-4134-bd08-ca44493e391c",
+      "time": "22:00",
+      "video_index": 0,
+      "source": "Detik.com",
+      "category": "Olahraga",
+      "title": "Menpora: Maraton dan Liga Jadi Mesin Ekonomi Baru 😱",
+      "original_title": "Menpora: Maraton dan Liga Jadi Mesin Ekonomi Baru Olahraga RI",
+      "article_url": "https://sport.detik.com/sport-lain/d-8557399/menpora-maraton-dan-liga-jadi-mesin-ekonomi-baru-olahraga-ri",
+      "matched_keyword": "ekonomi",
+      "youtube_url": "https://youtube.com/shorts/1cWiSNCQyJA",
+      "status": "success",
+      "duration": "1m56s",
+      "used_video_urls": [
+        "https://videos.pexels.com/video-files/31229032/13338724_360_640_30fps.mp4",
+        "https://videos.pexels.com/video-files/8691732/8691732-hd_1080_2048_24fps.mp4"
+      ],
+      "completed_at": "2026-07-02T22:02:25.2797661+07:00"
     }
   ]
 }

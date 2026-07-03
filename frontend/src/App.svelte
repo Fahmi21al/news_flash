@@ -13,6 +13,7 @@
   import SettingsPage from './components/SettingsPage.svelte';
   import TrendDashboard from './components/TrendDashboard.svelte';
   import SosmedStep from './components/SosmedStep.svelte';
+  import SportsStudioPage from './components/SportsStudioPage.svelte';
   import './app.css';
 
   let ytConnected = false;
@@ -36,7 +37,7 @@
   }
 
   // ── Tab navigation ──
-  let activeTab: 'manual' | 'scheduler' | 'multinews' | 'settings' | 'trends' = 'manual';
+  let activeTab: 'manual' | 'scheduler' | 'multinews' | 'settings' | 'trends' | 'sports' = 'manual';
 
   // ── Manual Studio state ──
   let currentStep = 1;
@@ -176,6 +177,11 @@
         📊 Trend Monitor
       </button>
       <button
+        on:click={() => activeTab = 'sports'}
+        class="flex-1 min-w-max py-2.5 px-4 rounded-lg text-sm font-bold transition-all {activeTab === 'sports' ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-500/20' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'}">
+        ⚽ Sports Studio
+      </button>
+      <button
         on:click={() => activeTab = 'settings'}
         class="py-2.5 px-4 rounded-lg text-sm font-bold transition-all {activeTab === 'settings' ? 'bg-zinc-700 text-white shadow-lg' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'}">
         ⚙️
@@ -247,6 +253,9 @@
 
     {:else if activeTab === 'trends'}
       <TrendDashboard />
+
+    {:else if activeTab === 'sports'}
+      <SportsStudioPage />
 
     {:else if activeTab === 'settings'}
       <SettingsPage />

@@ -46,6 +46,7 @@ type HistoryEntry struct {
 	Source         string    `json:"source"`
 	Category       string    `json:"category"`
 	Title          string    `json:"title"`
+	OriginalTitle  string    `json:"original_title,omitempty"`
 	ArticleURL     string    `json:"article_url,omitempty"`
 	MatchedKeyword string    `json:"matched_keyword,omitempty"`
 	YouTubeURL     string    `json:"youtube_url"`
@@ -168,23 +169,31 @@ func normalizeTitle(title string) string {
 	return strings.Join(fields, " ")
 }
 
-// IsDuplicateTitle checks if an article with a similar title was published in the last 24h
-func IsDuplicateTitle(title string) bool {
+// IsDuplicateArticle checks if an article with a similar title or same URL was published/created recently
+func IsDuplicateArticle(title string, url string) bool {
 	history, err := LoadHistory()
 	if err != nil {
 		return false
 	}
 
-	cutoff := time.Now().Add(-24 * time.Hour)
 	normalizedNew := normalizeTitle(title)
 
 	for _, entry := range history.Entries {
-		if entry.CompletedAt.Before(cutoff) {
-			continue
-		}
 		if entry.Status != "success" {
 			continue
 		}
+
+		// 1. Check exact URL match if available
+		if url != "" && entry.ArticleURL != "" && entry.ArticleURL == url {
+			return true
+		}
+
+		// 2. Check original title match if available
+		if entry.OriginalTitle != "" && normalizeTitle(entry.OriginalTitle) == normalizedNew {
+			return true
+		}
+
+		// 3. Fallback to AI-generated final title match
 		if normalizeTitle(entry.Title) == normalizedNew {
 			return true
 		}

@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 )
 
 func SetupRoutes(app *fiber.App) {
@@ -50,6 +51,25 @@ func SetupRoutes(app *fiber.App) {
 		}
 
 		return c.JSON(fiber.Map{"data": script})
+	})
+
+	api.Post("/generate-sports-package", func(c *fiber.Ctx) error {
+		var payload struct {
+			Content string `json:"content"`
+		}
+		if err := c.BodyParser(&payload); err != nil {
+			return c.Status(400).JSON(fiber.Map{"error": "Invalid payload"})
+		}
+		if payload.Content == "" {
+			return c.Status(400).JSON(fiber.Map{"error": "Konten berita tidak boleh kosong"})
+		}
+
+		pkg, err := ai.GenerateSportsPackage(payload.Content)
+		if err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		}
+
+		return c.JSON(fiber.Map{"data": pkg})
 	})
 
 	api.Post("/regenerate-slide", func(c *fiber.Ctx) error {
@@ -941,6 +961,91 @@ Output HANYA teks narasinya saja, langsung tanpa tanda kutip atau penjelasan.`, 
 			"is_social_media": isSocial,
 			"platform":        platform,
 		})
+	})
+
+	// Accept a manually-uploaded image file for Sports Studio storyboard scenes.
+	// Multipart form fields:
+	//   - image  : the image file (png/jpg/jpeg)
+	api.Post("/upload-image", func(c *fiber.Ctx) error {
+		fileHeader, err := c.FormFile("image")
+		if err != nil {
+			return c.Status(400).JSON(fiber.Map{"error": "Field 'image' wajib diisi (multipart file)"})
+		}
+
+		tempDir := filepath.Join(os.TempDir(), "flashnews_uploads")
+		if err := os.MkdirAll(tempDir, 0755); err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": "Gagal membuat direktori upload: " + err.Error()})
+		}
+
+		ext := filepath.Ext(fileHeader.Filename)
+		if ext == "" {
+			ext = ".png"
+		}
+		filename := fmt.Sprintf("upload_%s%s", uuid.New().String(), ext)
+		dest := filepath.Join(tempDir, filename)
+
+		if err := c.SaveFile(fileHeader, dest); err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": "Gagal menyimpan file: " + err.Error()})
+		}
+
+		return c.JSON(fiber.Map{
+			"image_path": dest,
+			"filename":   fileHeader.Filename,
+		})
+	})
+
+	// Generate AI image using Gemini Model (Imagen 3)
+	api.Post("/generate-image", func(c *fiber.Ctx) error {
+		var payload struct {
+			Prompt         string `json:"prompt"`
+			NegativePrompt string `json:"negative_prompt"`
+		}
+		if err := c.BodyParser(&payload); err != nil {
+			return c.Status(400).JSON(fiber.Map{"error": "Invalid payload"})
+		}
+		if payload.Prompt == "" {
+			return c.Status(400).JSON(fiber.Map{"error": "Prompt tidak boleh kosong"})
+		}
+
+		imagePath, err := ai.GenerateImageFromPrompt(payload.Prompt, payload.NegativePrompt)
+		if err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		}
+
+		return c.JSON(fiber.Map{
+			"image_path": imagePath,
+			"filename":   filepath.Base(imagePath),
+		})
+	})
+
+	// Stream image for preview
+	api.Get("/preview-image", func(c *fiber.Ctx) error {
+		filePath := c.Query("path", "")
+		if filePath == "" {
+			return c.Status(400).JSON(fiber.Map{"error": "No path specified"})
+		}
+
+		absPath, _ := filepath.Abs(filePath)
+		if !strings.HasPrefix(absPath, os.TempDir()) {
+			return c.Status(403).JSON(fiber.Map{"error": "Access denied"})
+		}
+
+		if _, err := os.Stat(absPath); os.IsNotExist(err) {
+			return c.Status(404).JSON(fiber.Map{"error": "File not found"})
+		}
+
+		ext := strings.ToLower(filepath.Ext(absPath))
+		contentType := "image/png"
+		if ext == ".jpg" || ext == ".jpeg" {
+			contentType = "image/jpeg"
+		} else if ext == ".webp" {
+			contentType = "image/webp"
+		}
+
+		c.Set("Content-Type", contentType)
+		c.Set("Content-Disposition", "inline")
+
+		return c.SendFile(absPath)
 	})
 
 	// Accept a manually-uploaded video file for social media studio.
