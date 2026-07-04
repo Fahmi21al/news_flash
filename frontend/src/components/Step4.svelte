@@ -37,13 +37,32 @@
   $: allSlidesRendered = slideRenders.every(s => s.rendered);
   $: renderedCount = slideRenders.filter(s => s.rendered).length;
 
+  let ytChannels: any[] = [];
+  let selectedChannelId = '';
+
   // Generate AI metadata + check TikTok status on mount
   onMount(async () => {
     if (aiData) {
       await generateMetadata();
     }
     await checkTikTokStatus();
+    await fetchYouTubeChannels();
   });
+
+  async function fetchYouTubeChannels() {
+    try {
+      const res = await fetch(`${API_BASE}/youtube/status`);
+      const json = await res.json();
+      if (json.channels) {
+        ytChannels = json.channels;
+        if (ytChannels.length > 0) {
+          selectedChannelId = ytChannels[0].channel_id;
+        }
+      }
+    } catch (e) {
+      console.error('Failed to fetch YouTube channels:', e);
+    }
+  }
 
   async function generateMetadata() {
     metaLoading = true;
@@ -351,7 +370,8 @@
           video_path: videoUrl,
           title: title,
           description: fullDesc,
-          tags: hashtags
+          tags: hashtags,
+          channel_id: selectedChannelId
         })
       });
       const json = await res.json();
@@ -462,7 +482,20 @@
               🔗 Connect YouTube
             </button>
           {:else}
-            <p class="text-xs text-emerald-400 mb-3">✅ YouTube terhubung.</p>
+            {#if ytChannels.length > 1}
+              <div class="mb-3 text-left">
+                <label class="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">Target Channel:</label>
+                <select bind:value={selectedChannelId} class="w-full bg-zinc-900 border border-zinc-800 text-xs text-white p-2 rounded-lg outline-none focus:border-red-500">
+                  {#each ytChannels as ch}
+                    <option value={ch.channel_id}>{ch.name}</option>
+                  {/each}
+                </select>
+              </div>
+            {:else if ytChannels.length === 1}
+              <p class="text-xs text-emerald-400 mb-3">✅ Terhubung ke: <b>{ytChannels[0].name}</b></p>
+            {:else}
+              <p class="text-xs text-emerald-400 mb-3">✅ YouTube terhubung.</p>
+            {/if}
             <button on:click={uploadToYouTube} disabled={uploading}
               class="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-3 rounded-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50">
               {uploading ? '⏳ Uploading...' : '🚀 Upload ke YouTube Shorts'}

@@ -195,7 +195,7 @@ func generateWithGemini(fullContent string, style string) (*GeneratedScript, err
 	prompt := getAIPrompt(fullContent, style)
 
 	// Model rotation: try multiple models per key
-	models := []string{"gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"}
+	models := []string{"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"}
 
 	return keymanager.ExecuteWithRotation(km, func(apiKey string) (*GeneratedScript, error) {
 		var lastErr error
@@ -720,5 +720,124 @@ Berikan kata kunci dalam Bahasa Indonesia, lowercase, tanpa spasi berlebihan.`
 
 	log.Printf("[AI] ✅ Generated %d trending keywords", len(cleaned))
 	return cleaned, nil
+}
+
+// GenerateDuplicatedContent clones the writing structure, tone, and formatting of a reference script for a new topic.
+func GenerateDuplicatedContent(referenceContent, newTopic string) (*GeneratedScript, error) {
+	km := getGeminiKM()
+	if km.Count() == 0 {
+		return nil, fmt.Errorf("no Gemini API keys configured")
+	}
+
+	prompt := fmt.Sprintf(`Kamu adalah pakar copywriting video pendek (Shorts/Reels/TikTok). Tugasmu adalah menduplikasi struktur, gaya bahasa, tone, ritme, panjang kalimat, dan pemosisian hook dari konten referensi berikut untuk membuat konten baru yang sama persis strukturnya namun membahas topik baru.
+
+=== KONTEN REFERENSI ===
+%s
+
+=== TOPIK / KONTEN BARU ===
+%s
+
+=== INSTRUKSI WAJIB ===
+1. Analisis konten referensi: perhatikan pola kalimatnya, gaya bahasa (formal/informal/gaul), letak informasi penting, tanda baca, serta pembagian slide.
+2. Buat skrip baru tentang Topik Baru dengan meniru 100%% gaya tulisan dan struktur dari konten referensi. Buat skrip dalam 3 slide berita pendek.
+3. Struktur output harus berupa JSON murni dengan skema di bawah ini. Harap petakan bagian-bagian script baru ke field 'title', 'slide_1_text', 'slide_2_text', dan 'slide_3_text'.
+
+Output HARUS berupa JSON murni tanpa markdown:
+{
+  "title": "Judul konten baru yang senada dengan referensi (maksimal 15 kata)",
+  "slide_1_text": "Slide 1 konten baru, menduplikasi struktur Slide 1 referensi (18-25 kata)",
+  "slide_2_text": "Slide 2 konten baru, menduplikasi struktur Slide 2 referensi (18-25 kata)",
+  "slide_3_text": "Slide 3 konten baru, menduplikasi struktur Slide 3 referensi (18-25 kata)"
+}`, referenceContent, newTopic)
+
+	models := []string{"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"}
+	return keymanager.ExecuteWithRotation(km, func(apiKey string) (*GeneratedScript, error) {
+		var lastErr error
+		for _, modelName := range models {
+			ctx := context.Background()
+			client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: apiKey})
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			resp, err := client.Models.GenerateContent(ctx, modelName, genai.Text(prompt), nil)
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			if resp == nil || len(resp.Candidates) == 0 || resp.Candidates[0].Content == nil || len(resp.Candidates[0].Content.Parts) == 0 {
+				lastErr = fmt.Errorf("empty response")
+				continue
+			}
+			textOutput := resp.Candidates[0].Content.Parts[0].Text
+			if textOutput == "" {
+				lastErr = fmt.Errorf("empty text")
+				continue
+			}
+
+			result, err := parseScriptJSON(textOutput)
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			return result, nil
+		}
+		return nil, fmt.Errorf("all models failed: %v", lastErr)
+	})
+}
+
+// AnalyzeViralContent generates an in-depth AI analysis of why a YouTube video/short went viral.
+func AnalyzeViralContent(title, channel, views, description, tags string) (string, error) {
+	km := getGeminiKM()
+	if km.Count() == 0 {
+		return "", fmt.Errorf("no Gemini API keys configured")
+	}
+
+	prompt := fmt.Sprintf(`Tolong lakukan analisis yang mendalam dan tajam mengenai alasan mengapa video/short berikut bisa viral dan ramai ditonton.
+
+Informasi Video:
+- Judul: %s
+- Channel: %s
+- Views: %s
+- Tag: %s
+- Deskripsi: %s
+
+Tolong tuliskan analisis komprehensif dalam Bahasa Indonesia menggunakan format Markdown yang rapi dengan poin-poin berikut:
+1. **Analisis Hook & Judul**: Mengapa judulnya menarik minat penonton?
+2. **Psikologi & Relevansi Konten**: Apa aspek emosi (rasa penasaran, kemarahan, kekaguman, hiburan) yang dimainkan? Siapa target audiensnya?
+3. **Format & Visual (Shorts)**: Mengapa format visual dan durasi short ini efektif bagi penonton?
+4. **Strategi Hashtag & SEO**: Bagaimana tag/hashtag memengaruhi sebaran algoritma?
+5. **Rekomendasi Duplikasi**: Langkah taktis apa yang bisa kita ambil jika ingin menduplikasi formula sukses dari konten ini?
+
+Berikan respon langsung dalam format Markdown tanpa membungkusnya dalam kode blok JSON.`, title, channel, views, tags, description)
+
+	models := []string{"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"}
+	return keymanager.ExecuteWithRotation(km, func(apiKey string) (string, error) {
+		var lastErr error
+		for _, modelName := range models {
+			ctx := context.Background()
+			client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: apiKey})
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			resp, err := client.Models.GenerateContent(ctx, modelName, genai.Text(prompt), nil)
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			if resp == nil || len(resp.Candidates) == 0 || resp.Candidates[0].Content == nil || len(resp.Candidates[0].Content.Parts) == 0 {
+				lastErr = fmt.Errorf("empty response")
+				continue
+			}
+			textOutput := resp.Candidates[0].Content.Parts[0].Text
+			if textOutput == "" {
+				lastErr = fmt.Errorf("empty text")
+				continue
+			}
+			return textOutput, nil
+		}
+		return "", fmt.Errorf("all models failed: %v", lastErr)
+	})
 }
 

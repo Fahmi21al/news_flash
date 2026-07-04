@@ -142,7 +142,7 @@
     loadingVideos = true;
     try {
       const q = encodeURIComponent(searchQuery || 'news');
-      const res = await fetch(`${API_BASE}/search-background?q=${q}&per_page=15`);
+      const res = await fetch(`${API_BASE}/search-background?q=${q}&per_page=80`);
       const json = await res.json();
       if (json.data) {
         pexelsResults = json.data;
@@ -609,9 +609,9 @@
       {#if pexelsResults.length > 0}
         <!-- SLIDE 2 Selection -->
         <div class="mb-4">
-          <p class="text-[10px] font-bold text-zinc-500 uppercase mb-2">Pilih Video untuk Slide 2 ({pexelsResults.slice(0, 8).length} tersedia):</p>
-          <div class="grid grid-cols-4 gap-2">
-            {#each pexelsResults.slice(0, 8) as bg}
+          <p class="text-[10px] font-bold text-zinc-500 uppercase mb-2">Pilih Video untuk Slide 2 ({pexelsResults.slice(0, 40).length} tersedia):</p>
+          <div class="grid grid-cols-4 gap-2 max-h-80 overflow-y-auto p-1.5 bg-zinc-950/60 rounded-xl border border-zinc-850">
+            {#each pexelsResults.slice(0, 40) as bg}
               <!-- svelte-ignore a11y-click-events-have-key-events -->
               <!-- svelte-ignore a11y-no-static-element-interactions -->
               <div 
@@ -662,22 +662,25 @@
 
         <!-- SLIDE 3 Selection -->
         <div>
-          <p class="text-[10px] font-bold text-zinc-500 uppercase mb-2">Pilih Video untuk Slide 3 ({pexelsResults.slice(8).length > 0 ? pexelsResults.slice(8).length : pexelsResults.slice(0, 7).length} tersedia):</p>
-          <div class="grid grid-cols-4 gap-2">
-            {#each (pexelsResults.slice(8).length > 0 ? pexelsResults.slice(8) : pexelsResults.slice(0, 7)) as bg}
-              <!-- svelte-ignore a11y-click-events-have-key-events -->
-              <!-- svelte-ignore a11y-no-static-element-interactions -->
-              <div 
-                class="aspect-[9/16] bg-zinc-900 rounded-lg overflow-hidden relative border-2 cursor-pointer transition-all {selectedVideos.slide3 === bg && !localVideoSlide3 ? 'border-pink-500 shadow-lg shadow-pink-500/20' : 'border-zinc-800 hover:border-zinc-600'}"
-                on:click={() => { selectVideoForSlide('slide3', bg); localVideoSlide3 = null; localVideoSlide3Name = ''; }}>
-                <img src={bg.image} alt="bg" class="w-full h-full object-cover">
-                <span class="absolute bottom-1 right-1 bg-black/70 text-[8px] px-1.5 py-0.5 rounded font-bold">{bg.duration}s</span>
-                {#if selectedVideos.slide3 === bg && !localVideoSlide3}
-                  <div class="absolute top-1 left-1 bg-pink-500 text-[8px] px-1.5 py-0.5 rounded font-bold">✓</div>
-                {/if}
-              </div>
-            {/each}
-          </div>
+          {#if pexelsResults.length > 0}
+            {@const slide3Videos = pexelsResults.slice(40, 80).length > 0 ? pexelsResults.slice(40, 80) : pexelsResults.slice(0, 40)}
+            <p class="text-[10px] font-bold text-zinc-500 uppercase mb-2">Pilih Video untuk Slide 3 ({slide3Videos.length} tersedia):</p>
+            <div class="grid grid-cols-4 gap-2 max-h-80 overflow-y-auto p-1.5 bg-zinc-950/60 rounded-xl border border-zinc-850">
+              {#each slide3Videos as bg}
+                <!-- svelte-ignore a11y-click-events-have-key-events -->
+                <!-- svelte-ignore a11y-no-static-element-interactions -->
+                <div 
+                  class="aspect-[9/16] bg-zinc-900 rounded-lg overflow-hidden relative border-2 cursor-pointer transition-all {selectedVideos.slide3 === bg && !localVideoSlide3 ? 'border-pink-500 shadow-lg shadow-pink-500/20' : 'border-zinc-800 hover:border-zinc-600'}"
+                  on:click={() => { selectVideoForSlide('slide3', bg); localVideoSlide3 = null; localVideoSlide3Name = ''; }}>
+                  <img src={bg.image} alt="bg" class="w-full h-full object-cover">
+                  <span class="absolute bottom-1 right-1 bg-black/70 text-[8px] px-1.5 py-0.5 rounded font-bold">{bg.duration}s</span>
+                  {#if selectedVideos.slide3 === bg && !localVideoSlide3}
+                    <div class="absolute top-1 left-1 bg-pink-500 text-[8px] px-1.5 py-0.5 rounded font-bold">✓</div>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          {/if}
 
           <!-- Local upload for Slide 3 -->
           <div class="mt-3 p-3 bg-zinc-900/70 border border-dashed {localVideoSlide3 ? 'border-pink-500/60 bg-pink-500/5' : 'border-zinc-700'} rounded-lg">

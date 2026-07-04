@@ -14,6 +14,7 @@
   import TrendDashboard from './components/TrendDashboard.svelte';
   import SosmedStep from './components/SosmedStep.svelte';
   import SportsStudioPage from './components/SportsStudioPage.svelte';
+  import ContentCloner from './components/ContentCloner.svelte';
   import './app.css';
 
   let ytConnected = false;
@@ -37,7 +38,7 @@
   }
 
   // ── Tab navigation ──
-  let activeTab: 'manual' | 'scheduler' | 'multinews' | 'settings' | 'trends' | 'sports' = 'manual';
+  let activeTab: 'manual' | 'scheduler' | 'multinews' | 'settings' | 'trends' | 'sports' | 'duplicator' = 'manual';
 
   // ── Manual Studio state ──
   let currentStep = 1;
@@ -78,6 +79,21 @@
   function handleReset() {
     projectData = { article: null, aiData: null, newsImageUrl: null, slides: [], sourceName: '', backsoundUrl: '', backsoundVolume: 0.33 };
     currentStep = 1;
+  }
+
+  function handleSendToStudio(event) {
+    projectData.aiData = event.detail.script;
+    projectData.newsImageUrl = null;
+    projectData.sourceName = 'Duplikasi Struktur';
+    projectData.article = {
+      title: event.detail.script.title,
+      category: 'Nasional',
+      source_name: 'Duplikasi Struktur',
+      url: '',
+      image_url: ''
+    };
+    currentStep = 3;
+    activeTab = 'manual';
   }
 
   // ── Multi-Berita Flash News state ──
@@ -182,6 +198,11 @@
         ⚽ Sports Studio
       </button>
       <button
+        on:click={() => activeTab = 'duplicator'}
+        class="flex-1 min-w-max py-2.5 px-4 rounded-lg text-sm font-bold transition-all {activeTab === 'duplicator' ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-lg shadow-purple-500/20' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'}">
+        🧬 Clone Struktur
+      </button>
+      <button
         on:click={() => activeTab = 'settings'}
         class="py-2.5 px-4 rounded-lg text-sm font-bold transition-all {activeTab === 'settings' ? 'bg-zinc-700 text-white shadow-lg' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'}">
         ⚙️
@@ -256,6 +277,9 @@
 
     {:else if activeTab === 'sports'}
       <SportsStudioPage />
+
+    {:else if activeTab === 'duplicator'}
+      <ContentCloner on:sendToStudio={handleSendToStudio} />
 
     {:else if activeTab === 'settings'}
       <SettingsPage />

@@ -40,6 +40,9 @@
   let cleaning = false;
   let cleanupMsg = '';
 
+  let ytChannels: any[] = [];
+  let selectedChannelId = '';
+
   onMount(async () => {
     // Build combined title from first article
     if (renderedArticles.length > 0) {
@@ -65,7 +68,13 @@
     try {
       const res = await fetch(`${API_BASE}/youtube/status`);
       const json = await res.json();
-      ytConnected = json.authenticated;
+      ytConnected = json.authenticated && json.channels?.length > 0;
+      if (json.channels) {
+        ytChannels = json.channels;
+        if (ytChannels.length > 0) {
+          selectedChannelId = ytChannels[0].channel_id;
+        }
+      }
     } catch {}
   }
 
@@ -163,6 +172,7 @@
           title: ytTitle,
           description: fullDesc,
           tags: ytHashtags,
+          channel_id: selectedChannelId,
         }),
       });
       const json = await res.json();
@@ -382,6 +392,22 @@
           {/each}
         </div>
       </div>
+
+      <!-- Target Channel selection -->
+      {#if ytConnected}
+        {#if ytChannels.length > 1}
+          <div class="mb-4 text-left">
+            <label class="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block mb-1">Target Channel:</label>
+            <select bind:value={selectedChannelId} class="w-full bg-zinc-900 border border-zinc-700 px-3 py-2 rounded-lg text-white font-bold text-xs focus:outline-none focus:ring-1 focus:ring-red-500">
+              {#each ytChannels as ch}
+                <option value={ch.channel_id}>{ch.name}</option>
+              {/each}
+            </select>
+          </div>
+        {:else if ytChannels.length === 1}
+          <p class="text-[10px] text-emerald-400 mb-3 text-left">✅ Target Channel: <b>{ytChannels[0].name}</b></p>
+        {/if}
+      {/if}
 
       <div class="flex gap-3">
         <button on:click={copyMeta}

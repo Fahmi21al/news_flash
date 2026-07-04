@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"flashnews-api/internal/pkg/ai"
 	"flashnews-api/internal/pkg/ffmpeg"
 	"flashnews-api/internal/pkg/scheduler"
@@ -11,6 +12,7 @@ import (
 	"flashnews-api/internal/pkg/tts"
 	ytupload "flashnews-api/internal/pkg/youtube"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -129,14 +131,6 @@ func SetupRoutes(app *fiber.App) {
 		return c.JSON(cfg)
 	})
 
-	api.Get("/tts/mistral-voices", func(c *fiber.Ctx) error {
-		voices, err := tts.ListMistralVoices()
-		if err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
-		}
-		return c.JSON(fiber.Map{"voices": voices})
-	})
-
 	// List available Edge TTS voices
 	api.Get("/tts/edge-voices", func(c *fiber.Ctx) error {
 		return c.JSON(fiber.Map{"voices": tts.EdgeTTSVoices})
@@ -146,7 +140,7 @@ func SetupRoutes(app *fiber.App) {
 	api.Post("/tts/test-provider", func(c *fiber.Ctx) error {
 		var payload struct {
 			Text     string `json:"text"`
-			Provider string `json:"provider"` // "gemini", "mistral", "edge-tts"
+			Provider string `json:"provider"` // "gemini", "edge-tts"
 			Voice    string `json:"voice"`
 		}
 		if err := c.BodyParser(&payload); err != nil {
@@ -162,12 +156,10 @@ func SetupRoutes(app *fiber.App) {
 		switch payload.Provider {
 		case "gemini":
 			audioData, err = tts.GenerateWithGeminiExported(payload.Text, payload.Voice)
-		case "mistral":
-			audioData, err = tts.GenerateWithMistralExported(payload.Text)
 		case "edge-tts":
 			audioData, err = tts.GenerateWithEdgeTTSExported(payload.Text)
 		default:
-			return c.Status(400).JSON(fiber.Map{"error": "provider tidak valid (gemini/mistral/edge-tts)"})
+			return c.Status(400).JSON(fiber.Map{"error": "provider tidak valid (gemini/edge-tts)"})
 		}
 
 		if err != nil {
@@ -449,10 +441,20 @@ func SetupRoutes(app *fiber.App) {
 	// ─── YouTube Upload ───
 
 	api.Get("/youtube/status", func(c *fiber.Ctx) error {
+		channels, _ := ytupload.ListConnectedChannels()
 		return c.JSON(fiber.Map{
 			"configured":    ytupload.IsConfigured(),
 			"authenticated": ytupload.HasToken(),
+			"channels":      channels,
 		})
+	})
+
+	api.Get("/youtube/channels", func(c *fiber.Ctx) error {
+		channels, err := ytupload.ListConnectedChannels()
+		if err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		}
+		return c.JSON(fiber.Map{"channels": channels})
 	})
 
 	api.Get("/youtube/channel-info", func(c *fiber.Ctx) error {
@@ -464,8 +466,15 @@ func SetupRoutes(app *fiber.App) {
 	})
 
 	api.Delete("/youtube/disconnect", func(c *fiber.Ctx) error {
-		if err := ytupload.DisconnectAccount(); err != nil {
-			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		channelID := c.Query("channel_id", "")
+		if channelID != "" {
+			if err := ytupload.DisconnectChannel(channelID); err != nil {
+				return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+			}
+		} else {
+			if err := ytupload.DisconnectAccount(); err != nil {
+				return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+			}
 		}
 		return c.JSON(fiber.Map{"status": "disconnected"})
 	})
@@ -861,8 +870,9 @@ Output HANYA teks narasinya saja, langsung tanpa tanda kutip atau penjelasan.`, 
 	})
 
 	api.Get("/trends/youtube/serpapi", func(c *fiber.Ctx) error {
+		geo := c.Query("geo", "ID")
 		query := c.Query("q", "trending indonesia hari ini")
-		items, err := trends.FetchYouTubeTrendsSerpAPI(query)
+		items, err := trends.FetchYouTubeTrendsSerpAPI(query, geo)
 		if err != nil {
 			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 		}
@@ -870,7 +880,8 @@ Output HANYA teks narasinya saja, langsung tanpa tanda kutip atau penjelasan.`, 
 	})
 
 	api.Get("/trends/youtube/official", func(c *fiber.Ctx) error {
-		items, err := trends.FetchYouTubeTrendsDataAPI()
+		geo := c.Query("geo", "ID")
+		items, err := trends.FetchYouTubeTrendsDataAPI(geo)
 		if err != nil {
 			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
 		}
@@ -891,7 +902,12 @@ Output HANYA teks narasinya saja, langsung tanpa tanda kutip atau penjelasan.`, 
 
 	api.Get("/trends/sync", func(c *fiber.Ctx) error {
 		geo := c.Query("geo", "ID")
-		ytQuery := c.Query("yt_query", "trending indonesia hari ini")
+		ytQuery := c.Query("yt_query", "")
+
+		// If query is the default indonesian query but geo is different, clear it to fallback to country default
+		if geo != "ID" && ytQuery == "trending indonesia hari ini" {
+			ytQuery = ""
+		}
 
 		// Fetch Google Trends
 		googleTrends, googleErr := trends.FetchGoogleTrends(geo)
@@ -900,15 +916,15 @@ Output HANYA teks narasinya saja, langsung tanpa tanda kutip atau penjelasan.`, 
 			googleErrMsg = googleErr.Error()
 		}
 
-		// Fetch YouTube via SerpAPI
-		ytSerpAPI, ytSerpErr := trends.FetchYouTubeTrendsSerpAPI(ytQuery)
+		// Fetch YouTube via SerpAPI (passing geo countryCode)
+		ytSerpAPI, ytSerpErr := trends.FetchYouTubeTrendsSerpAPI(ytQuery, geo)
 		var ytSerpErrMsg string
 		if ytSerpErr != nil {
 			ytSerpErrMsg = ytSerpErr.Error()
 		}
 
-		// Fetch YouTube via Data API (official)
-		ytOfficial, ytOffErr := trends.FetchYouTubeTrendsDataAPI()
+		// Fetch YouTube via Data API (official, passing geo regionCode)
+		ytOfficial, ytOffErr := trends.FetchYouTubeTrendsDataAPI(geo)
 		var ytOffErrMsg string
 		if ytOffErr != nil {
 			ytOffErrMsg = ytOffErr.Error()
@@ -937,6 +953,70 @@ Output HANYA teks narasinya saja, langsung tanpa tanda kutip atau penjelasan.`, 
 			},
 			"fetched_at": fmt.Sprintf("%s", fmt.Sprintf("%v", fmt.Sprintf("%s", ""))),
 		})
+	})
+
+	api.Post("/duplicate-structure", func(c *fiber.Ctx) error {
+		var payload struct {
+			ReferenceContent string `json:"reference_content"`
+			NewTopic         string `json:"new_topic"`
+		}
+		if err := c.BodyParser(&payload); err != nil {
+			return c.Status(400).JSON(fiber.Map{"error": "Invalid payload"})
+		}
+		if payload.ReferenceContent == "" || payload.NewTopic == "" {
+			return c.Status(400).JSON(fiber.Map{"error": "Referensi konten dan topik baru harus diisi"})
+		}
+
+		script, err := ai.GenerateDuplicatedContent(payload.ReferenceContent, payload.NewTopic)
+		if err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		}
+
+		return c.JSON(fiber.Map{"data": script})
+	})
+
+	api.Post("/trends/analyze", func(c *fiber.Ctx) error {
+		var payload struct {
+			VideoID string `json:"video_id"`
+			Title   string `json:"title"`
+			Channel string `json:"channel"`
+			Views   string `json:"views"`
+		}
+		if err := c.BodyParser(&payload); err != nil {
+			return c.Status(400).JSON(fiber.Map{"error": "Invalid payload"})
+		}
+
+		description := ""
+		tags := ""
+		apiKey := os.Getenv("GOOGLE_API_KEY")
+		if apiKey != "" && payload.VideoID != "" {
+			url := fmt.Sprintf("https://www.googleapis.com/youtube/v3/videos?part=snippet&id=%s&key=%s", payload.VideoID, apiKey)
+			resp, err := http.Get(url)
+			if err == nil && resp.StatusCode == 200 {
+				var result struct {
+					Items []struct {
+						Snippet struct {
+							Description string   `json:"description"`
+							Tags        []string `json:"tags"`
+						} `json:"snippet"`
+					} `json:"items"`
+				}
+				if json.NewDecoder(resp.Body).Decode(&result) == nil && len(result.Items) > 0 {
+					description = result.Items[0].Snippet.Description
+					tags = strings.Join(result.Items[0].Snippet.Tags, ", ")
+				}
+			}
+			if resp != nil {
+				resp.Body.Close()
+			}
+		}
+
+		analysis, err := ai.AnalyzeViralContent(payload.Title, payload.Channel, payload.Views, description, tags)
+		if err != nil {
+			return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		}
+
+		return c.JSON(fiber.Map{"analysis": analysis})
 	})
 
 	// ─── Social Media Video Mode ───

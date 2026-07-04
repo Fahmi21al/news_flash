@@ -177,17 +177,45 @@ func FetchGoogleTrends(geo string) ([]TrendItem, error) {
 
 // ─── YouTube Trending via SerpAPI ───
 
-// FetchYouTubeTrendsSerpAPI uses SerpAPI's YouTube engine to find trending content in Indonesia.
-func FetchYouTubeTrendsSerpAPI(searchQuery string) ([]YouTubeTrendItem, error) {
+// FetchYouTubeTrendsSerpAPI uses SerpAPI's YouTube engine to find trending content in a specific country.
+func FetchYouTubeTrendsSerpAPI(searchQuery string, countryCode string) ([]YouTubeTrendItem, error) {
+	if countryCode == "" {
+		countryCode = "ID"
+	}
+	countryCode = strings.ToUpper(countryCode)
+
+	gl := strings.ToLower(countryCode)
+	hl := "en"
+	defaultQuery := "trending shorts"
+
+	switch countryCode {
+	case "ID":
+		hl = "id"
+		defaultQuery = "trending indonesia hari ini"
+	case "MY":
+		hl = "ms"
+		defaultQuery = "trending malaysia hari ini"
+	case "SG":
+		hl = "en"
+		defaultQuery = "trending singapore today"
+	case "US":
+		hl = "en"
+		defaultQuery = "trending usa today"
+	case "GB":
+		gl = "uk"
+		hl = "en"
+		defaultQuery = "trending uk today"
+	}
+
 	if searchQuery == "" {
-		searchQuery = "trending indonesia hari ini"
+		searchQuery = defaultQuery
 	}
 
 	data, err := serpAPIGet(map[string]string{
 		"engine":       "youtube",
 		"search_query": searchQuery,
-		"gl":           "id",
-		"hl":           "id",
+		"gl":           gl,
+		"hl":           hl,
 	})
 	if err != nil {
 		return nil, err
@@ -240,15 +268,21 @@ func FetchYouTubeTrendsSerpAPI(searchQuery string) ([]YouTubeTrendItem, error) {
 
 // ─── YouTube Trending via YouTube Data API v3 ───
 
-// FetchYouTubeTrendsDataAPI uses YouTube Data API v3 for the official "Most Popular" chart.
-func FetchYouTubeTrendsDataAPI() ([]YouTubeTrendItem, error) {
+// FetchYouTubeTrendsDataAPI uses YouTube Data API v3 for the official "Most Popular" chart of a given region.
+func FetchYouTubeTrendsDataAPI(countryCode string) ([]YouTubeTrendItem, error) {
+	if countryCode == "" {
+		countryCode = "ID"
+	}
+	countryCode = strings.ToUpper(countryCode)
+
 	apiKey := os.Getenv("GOOGLE_API_KEY")
 	if apiKey == "" {
 		return nil, fmt.Errorf("GOOGLE_API_KEY tidak diset")
 	}
 
 	apiURL := fmt.Sprintf(
-		"https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&chart=mostPopular&regionCode=ID&maxResults=20&key=%s",
+		"https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&chart=mostPopular&regionCode=%s&maxResults=20&key=%s",
+		countryCode,
 		apiKey,
 	)
 

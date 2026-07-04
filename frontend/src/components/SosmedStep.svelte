@@ -44,6 +44,8 @@
   let ytVideoUrl = '';
   let ytConfigured = false;
   let ytAuthenticated = false;
+  let ytChannels: any[] = [];
+  let selectedChannelId = '';
 
   const platformLabel: Record<string, string> = {
     tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube Shorts', social: 'Social Media',
@@ -68,7 +70,17 @@
     // Check YouTube status
     try {
       const r = await fetch(`${API_BASE}/youtube/status`);
-      if (r.ok) { const s = await r.json(); ytConfigured = s.configured; ytAuthenticated = s.authenticated; }
+      if (r.ok) {
+        const s = await r.json();
+        ytConfigured = s.configured;
+        ytAuthenticated = s.authenticated && s.channels?.length > 0;
+        if (s.channels) {
+          ytChannels = s.channels;
+          if (ytChannels.length > 0) {
+            selectedChannelId = ytChannels[0].channel_id;
+          }
+        }
+      }
     } catch (_) {}
   });
 
@@ -262,6 +274,7 @@
           title: ytTitle.trim(),
           description: (ytDescription + '\n\n' + ytHashtags).trim(),
           tags: ytHashtags,
+          channel_id: selectedChannelId,
         }),
       });
       const json = await res.json();
@@ -595,6 +608,18 @@
 
           {:else if ytStatus === 'idle'}
             <!-- Ready to upload -->
+            {#if ytChannels.length > 1}
+              <div class="mb-3 text-left">
+                <label class="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">Target Channel:</label>
+                <select bind:value={selectedChannelId} class="w-full bg-zinc-950 border border-zinc-800 text-xs text-white p-2 rounded-lg outline-none focus:border-red-500">
+                  {#each ytChannels as ch}
+                    <option value={ch.channel_id}>{ch.name}</option>
+                  {/each}
+                </select>
+              </div>
+            {:else if ytChannels.length === 1}
+              <p class="text-[10px] text-emerald-400 mb-3 text-left">✅ Target Channel: <b>{ytChannels[0].name}</b></p>
+            {/if}
             <div class="flex gap-2">
               <button on:click={downloadFinal}
                 class="flex-1 bg-zinc-700 hover:bg-zinc-600 text-white font-bold py-2.5 rounded-xl text-sm transition-all">

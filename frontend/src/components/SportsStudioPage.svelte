@@ -325,7 +325,9 @@
   // YouTube Upload & connection states
   let ytConnected = false;
   let ytConnecting = false;
-  let ytStatus = { configured: false, authenticated: false };
+  let ytStatus = { configured: false, authenticated: false, channels: [] };
+  let ytChannels: any[] = [];
+  let selectedChannelId = '';
   let ytUploading = false;
   let ytUploadedUrl = '';
   let ytTitle = '';
@@ -347,7 +349,13 @@
     try {
       const res = await fetch(`${API_BASE}/youtube/status`);
       ytStatus = await res.json();
-      ytConnected = ytStatus.authenticated;
+      ytConnected = ytStatus.authenticated && ytStatus.channels?.length > 0;
+      if (ytStatus.channels) {
+        ytChannels = ytStatus.channels;
+        if (ytChannels.length > 0) {
+          selectedChannelId = ytChannels[0].channel_id;
+        }
+      }
     } catch (e) {
       console.log('YouTube status check failed:', e);
     }
@@ -394,7 +402,8 @@
           video_path: mergedVideoUrl,
           title: ytTitle,
           description: ytDescription,
-          tags: ytTags
+          tags: ytTags,
+          channel_id: selectedChannelId
         })
       });
       const json = await res.json();
@@ -984,6 +993,18 @@
 
                     {#if ytConnected}
                       <div class="space-y-3">
+                        <!-- Target Channel selection -->
+                        {#if ytChannels.length > 1}
+                          <div>
+                            <label class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Target Channel</label>
+                            <select bind:value={selectedChannelId} class="w-full bg-zinc-950 border border-zinc-800 focus:border-red-500 rounded-lg px-3 py-2 text-xs text-white outline-none transition-all">
+                              {#each ytChannels as ch}
+                                <option value={ch.channel_id}>{ch.name}</option>
+                              {/each}
+                            </select>
+                          </div>
+                        {/if}
+
                         <!-- YT Title -->
                         <div>
                           <label for="yt-title" class="block text-[9px] font-bold text-zinc-500 uppercase tracking-wider mb-1">Judul Video (Max 100 Karakter)</label>

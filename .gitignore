@@ -21,9 +21,12 @@ API KEY/
 API\ KEY/
 backend/assets/cookies.txt
 backend/data/youtube_token.json
+backend/data/youtube_token_*.json
+backend/data/youtube_channels.json
 
 # Binaries and executables
 *.exe
+*~
 **/api.exe
 backend/tools/ffmpeg.exe
 backend/tools/ffprobe.exe

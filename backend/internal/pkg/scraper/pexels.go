@@ -9,9 +9,11 @@ import (
 )
 
 type PexelsVideo struct {
-	ID       int    `json:"id"`
-	Image    string `json:"image"`
-	Duration int    `json:"duration"`
+	ID         int    `json:"id"`
+	Width      int    `json:"width"`
+	Height     int    `json:"height"`
+	Image      string `json:"image"`
+	Duration   int    `json:"duration"`
 	VideoFiles []struct {
 		ID       int    `json:"id"`
 		Quality  string `json:"quality"`
@@ -57,6 +59,15 @@ func SearchPexelsVideos(query string, perPage int) (*PexelsResponse, error) {
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return nil, err
 	}
+
+	// Filter out non-portrait videos (height > width)
+	var filtered []PexelsVideo
+	for _, v := range result.Videos {
+		if v.Height > v.Width {
+			filtered = append(filtered, v)
+		}
+	}
+	result.Videos = filtered
 
 	return &result, nil
 }

@@ -164,7 +164,6 @@ func GenerateAudio(text string, voiceName string, speakingRate float64) (string,
 
 	providers := []provider{
 		{"Gemini", func() (string, error) { return generateWithGemini(text, voiceName) }},
-		{"Mistral Voxtral", func() (string, error) { return generateWithMistral(text) }},
 		{"Edge TTS", func() (string, error) { return generateWithEdgeTTS(text) }},
 	}
 
@@ -180,7 +179,7 @@ func GenerateAudio(text string, voiceName string, speakingRate float64) (string,
 		}
 	}
 
-	return "", fmt.Errorf("all TTS providers exhausted (Gemini→Mistral→EdgeTTS): %v", lastErr)
+	return "", fmt.Errorf("all TTS providers exhausted (Gemini→EdgeTTS): %v", lastErr)
 }
 
 // ── Exported wrappers for direct provider testing (used by /tts/test-provider) ──
@@ -188,11 +187,6 @@ func GenerateAudio(text string, voiceName string, speakingRate float64) (string,
 // GenerateWithGeminiExported exposes Gemini TTS for direct testing.
 func GenerateWithGeminiExported(text, voice string) (string, error) {
 	return generateWithGemini(text, voice)
-}
-
-// GenerateWithMistralExported exposes Mistral TTS for direct testing.
-func GenerateWithMistralExported(text string) (string, error) {
-	return generateWithMistral(text)
 }
 
 // GenerateWithEdgeTTSExported exposes Edge TTS for direct testing.

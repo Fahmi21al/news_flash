@@ -371,7 +371,7 @@ func generateSportsWithGemini(content string) (*SportsPackage, error) {
 	}
 
 	prompt := getSportsPrompt(content)
-	models := []string{"gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"}
+	models := []string{"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"}
 
 	return keymanager.ExecuteWithRotation(km, func(apiKey string) (*SportsPackage, error) {
 		var lastErr error

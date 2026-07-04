@@ -22,10 +22,114 @@ import (
 var oauthConfig *oauth2.Config
 
 func getTokenPath() string {
-	// Store in project-relative data/ directory for portability
 	dir := filepath.Join(".", "data")
 	os.MkdirAll(dir, 0700)
 	return filepath.Join(dir, "youtube_token.json")
+}
+
+type ChannelRegistryEntry struct {
+	ChannelID   string `json:"channel_id"`
+	Name        string `json:"name"`
+	Thumbnail   string `json:"thumbnail"`
+	Subscribers uint64 `json:"subscribers"`
+	TokenFile   string `json:"token_file"`
+}
+
+var registryMu sync.Mutex
+
+func getRegistryPath() string {
+	return filepath.Join(".", "data", "youtube_channels.json")
+}
+
+func loadRegistry() ([]ChannelRegistryEntry, error) {
+	registryMu.Lock()
+	defer registryMu.Unlock()
+
+	path := getRegistryPath()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []ChannelRegistryEntry{}, nil
+		}
+		return nil, err
+	}
+	var registry []ChannelRegistryEntry
+	err = json.Unmarshal(data, &registry)
+	return registry, err
+}
+
+func saveRegistry(registry []ChannelRegistryEntry) error {
+	registryMu.Lock()
+	defer registryMu.Unlock()
+
+	data, err := json.MarshalIndent(registry, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(getRegistryPath(), data, 0600)
+}
+
+func getChannelTokenPath(channelID string) string {
+	dir := filepath.Join(".", "data")
+	os.MkdirAll(dir, 0700)
+	if channelID == "" {
+		return filepath.Join(dir, "youtube_token.json")
+	}
+	return filepath.Join(dir, fmt.Sprintf("youtube_token_%s.json", channelID))
+}
+
+func loadChannelToken(channelID string) (*oauth2.Token, error) {
+	data, err := os.ReadFile(getChannelTokenPath(channelID))
+	if err != nil {
+		if channelID != "" {
+			data, err = os.ReadFile(getChannelTokenPath(""))
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	var token oauth2.Token
+	err = json.Unmarshal(data, &token)
+	return &token, err
+}
+
+func saveChannelToken(channelID string, token *oauth2.Token) error {
+	data, err := json.MarshalIndent(token, "", "  ")
+	if err != nil {
+		return err
+	}
+	err = os.WriteFile(getChannelTokenPath(channelID), data, 0600)
+	if err != nil {
+		return err
+	}
+	// Also sync to main token
+	return os.WriteFile(getChannelTokenPath(""), data, 0600)
+}
+
+func getValidClientForChannel(cfg *oauth2.Config, channelID string) (*http.Client, error) {
+	token, err := loadChannelToken(channelID)
+	if err != nil {
+		return nil, fmt.Errorf("not authenticated. Please connect YouTube first")
+	}
+
+	ctx := context.Background()
+	tokenSource := cfg.TokenSource(ctx, token)
+
+	newToken, err := tokenSource.Token()
+	if err != nil {
+		log.Printf("[YouTube] ❌ Token refresh failed for channel %s: %v", channelID, err)
+		os.Remove(getChannelTokenPath(channelID))
+		return nil, fmt.Errorf("token expired or revoked, please reconnect YouTube: %v", err)
+	}
+
+	if newToken.AccessToken != token.AccessToken || newToken.RefreshToken != token.RefreshToken {
+		log.Printf("[YouTube] 🔄 Token refreshed for channel %s — saving updated token", channelID)
+		if err := saveChannelToken(channelID, newToken); err != nil {
+			log.Printf("[YouTube] ⚠️  Failed to save refreshed token: %v", err)
+		}
+	}
+
+	return oauth2.NewClient(ctx, oauth2.StaticTokenSource(newToken)), nil
 }
 
 func getOAuthConfig() *oauth2.Config {
@@ -56,104 +160,35 @@ func IsConfigured() bool {
 	return os.Getenv("YOUTUBE_CLIENT_ID") != "" && os.Getenv("YOUTUBE_CLIENT_SECRET") != ""
 }
 
-// HasToken checks if a saved OAuth token exists AND is still refreshable.
-// It proactively refreshes expired access tokens using the refresh token.
+// HasToken checks if a saved OAuth token exists.
 func HasToken() bool {
-	cfg := getOAuthConfig()
-	if cfg == nil {
-		return false
+	reg, err := loadRegistry()
+	if err == nil && len(reg) > 0 {
+		return true
 	}
-
-	token, err := loadToken()
-	if err != nil {
-		return false
-	}
-
-	// If token has no refresh token, it will expire and become unusable
-	if token.RefreshToken == "" {
-		log.Printf("[YouTube] ⚠️  Token has no refresh token — will expire soon")
-		// Still return true if access token is currently valid
-		return token.Valid()
-	}
-
-	// If access token is expired, try to refresh it proactively
-	if !token.Valid() {
-		log.Printf("[YouTube] 🔄 Access token expired, attempting proactive refresh...")
-		newToken, err := cfg.TokenSource(context.Background(), token).Token()
-		if err != nil {
-			log.Printf("[YouTube] ❌ Token refresh failed: %v — need to reconnect", err)
-			return false
-		}
-		if err := saveToken(newToken); err != nil {
-			log.Printf("[YouTube] ⚠️  Token refreshed but failed to save: %v", err)
-		} else {
-			log.Printf("[YouTube] ✅ Token refreshed and saved proactively")
-		}
-	}
-
-	return true
+	_, err = os.Stat(getChannelTokenPath(""))
+	return err == nil
 }
 
 func loadToken() (*oauth2.Token, error) {
-	data, err := os.ReadFile(getTokenPath())
-	if err != nil {
-		return nil, err
-	}
-	var token oauth2.Token
-	err = json.Unmarshal(data, &token)
-	return &token, err
+	return loadChannelToken("")
 }
 
 func saveToken(token *oauth2.Token) error {
-	data, err := json.MarshalIndent(token, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(getTokenPath(), data, 0600)
+	return saveChannelToken("", token)
 }
 
-// getValidClient loads the token, refreshes it if expired, saves the refreshed
-// token, and returns an HTTP client ready for YouTube API calls.
-// This is the single entry point for all API functions to get a valid client.
+// getValidClient loads the default token and returns an HTTP client.
 func getValidClient(cfg *oauth2.Config) (*http.Client, error) {
-	token, err := loadToken()
-	if err != nil {
-		return nil, fmt.Errorf("not authenticated. Please connect YouTube first")
-	}
-
-	ctx := context.Background()
-	tokenSource := cfg.TokenSource(ctx, token)
-
-	// Force-refresh the token so we always have a valid access token
-	newToken, err := tokenSource.Token()
-	if err != nil {
-		// Refresh token is invalid or revoked
-		log.Printf("[YouTube] ❌ Token refresh failed: %v", err)
-		os.Remove(getTokenPath())
-		return nil, fmt.Errorf("token expired or revoked, please reconnect YouTube: %v", err)
-	}
-
-	// Persist the refreshed token if it changed
-	if newToken.AccessToken != token.AccessToken || newToken.RefreshToken != token.RefreshToken {
-		log.Printf("[YouTube] 🔄 Token refreshed — saving updated token (expires: %s)", newToken.Expiry.Format(time.RFC3339))
-		if err := saveToken(newToken); err != nil {
-			log.Printf("[YouTube] ⚠️  Failed to save refreshed token: %v", err)
-		}
-	}
-
-	return oauth2.NewClient(ctx, oauth2.StaticTokenSource(newToken)), nil
+	return getValidClientForChannel(cfg, "")
 }
 
 // GetAuthURL returns the OAuth2 consent URL.
-// Uses ApprovalForce + AccessTypeOffline to always get a fresh refresh token,
-// ensuring long-lived sessions for scheduled uploads.
 func GetAuthURL() (string, error) {
 	cfg := getOAuthConfig()
 	if cfg == nil {
 		return "", fmt.Errorf("YouTube OAuth not configured. Set YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in .env")
 	}
-	// ApprovalForce ensures Google always returns a refresh_token,
-	// even if the user has previously authorized this app.
 	url := cfg.AuthCodeURL("state-token", oauth2.AccessTypeOffline, oauth2.ApprovalForce)
 	return url, nil
 }
@@ -193,23 +228,74 @@ func HandleCallback() (string, error) {
 		log.Printf("[YouTube] 🔑 Token received — has refresh_token: %v, expires: %s",
 			token.RefreshToken != "", token.Expiry.Format(time.RFC3339))
 
-		if token.RefreshToken == "" {
-			log.Printf("[YouTube] ⚠️  WARNING: No refresh token received! Token will expire in ~1 hour.")
-			log.Printf("[YouTube]    User may need to revoke access at https://myaccount.google.com/permissions and reconnect.")
+		// Fetch channel info to save token uniquely under channel ID
+		tempClient := oauth2.NewClient(context.Background(), oauth2.StaticTokenSource(token))
+		service, err := yt.NewService(context.Background(), option.WithHTTPClient(tempClient))
+		if err != nil {
+			errChan <- fmt.Errorf("failed to create YouTube service: %v", err)
+			fmt.Fprintf(w, "<html><body><h1>❌ Error</h1><p>%v</p></body></html>", err)
+			return
 		}
 
-		if err := saveToken(token); err != nil {
-			errChan <- fmt.Errorf("failed to save token: %v", err)
+		resp, err := service.Channels.List([]string{"snippet", "statistics"}).Mine(true).Do()
+		if err != nil || len(resp.Items) == 0 {
+			errChan <- fmt.Errorf("failed to get channel details: %v", err)
+			fmt.Fprintf(w, "<html><body><h1>❌ Error</h1><p>Failed to retrieve channel ID</p></body></html>")
 			return
+		}
+
+		ch := resp.Items[0]
+		channelID := ch.Id
+		channelName := ch.Snippet.Title
+		thumbnail := ""
+		if ch.Snippet.Thumbnails != nil && ch.Snippet.Thumbnails.Default != nil {
+			thumbnail = ch.Snippet.Thumbnails.Default.Url
+		}
+		var subscribers uint64
+		if ch.Statistics != nil {
+			subscribers = ch.Statistics.SubscriberCount
+		}
+
+		// Save specific channel token
+		if err := saveChannelToken(channelID, token); err != nil {
+			errChan <- fmt.Errorf("failed to save channel token: %v", err)
+			fmt.Fprintf(w, "<html><body><h1>❌ Error</h1><p>%v</p></body></html>", err)
+			return
+		}
+
+		// Update registry
+		reg, _ := loadRegistry()
+		found := false
+		for i, entry := range reg {
+			if entry.ChannelID == channelID {
+				reg[i].Name = channelName
+				reg[i].Thumbnail = thumbnail
+				reg[i].Subscribers = subscribers
+				found = true
+				break
+			}
+		}
+		if !found {
+			reg = append(reg, ChannelRegistryEntry{
+				ChannelID:   channelID,
+				Name:        channelName,
+				Thumbnail:   thumbnail,
+				Subscribers: subscribers,
+				TokenFile:   fmt.Sprintf("youtube_token_%s.json", channelID),
+			})
+		}
+		if err := saveRegistry(reg); err != nil {
+			log.Printf("[YouTube] ⚠️ Failed to save channel registry: %v", err)
 		}
 
 		fmt.Fprintf(w, `<html><body style="background:#111;color:#4ade80;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh">
 			<div style="text-align:center">
 				<h1>✅ YouTube Connected!</h1>
+				<p>Channel: <b>%s</b></p>
 				<p>Kembali ke Flash News Studio untuk upload video.</p>
 				<p style="color:#666;font-size:12px">Tab ini bisa ditutup.</p>
 			</div>
-		</body></html>`)
+		</body></html>`, channelName)
 
 		codeChan <- "success"
 	})
@@ -221,7 +307,6 @@ func HandleCallback() (string, error) {
 		}
 	}()
 
-	// Wait for callback or error
 	select {
 	case <-codeChan:
 		server.Close()
@@ -252,6 +337,7 @@ type UploadRequest struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	Tags        string `json:"tags"`
+	ChannelID   string `json:"channel_id"`
 }
 
 type UploadResult struct {
@@ -266,8 +352,8 @@ func UploadVideo(req UploadRequest) (*UploadResult, error) {
 		return nil, fmt.Errorf("YouTube OAuth not configured")
 	}
 
-	// Get a valid (refreshed) client before starting the upload
-	client, err := getValidClient(cfg)
+	// Get client for selected channel
+	client, err := getValidClientForChannel(cfg, req.ChannelID)
 	if err != nil {
 		return nil, err
 	}
@@ -529,11 +615,51 @@ func fetchUploadCountFromAPI() (int, error) {
 	return count, nil
 }
 
-// DisconnectAccount removes the stored OAuth token
+// ListConnectedChannels returns the list of all authenticated YouTube channels
+func ListConnectedChannels() ([]ChannelRegistryEntry, error) {
+	return loadRegistry()
+}
+
+// DisconnectChannel removes the stored token for a specific YouTube channel
+func DisconnectChannel(channelID string) error {
+	path := getChannelTokenPath(channelID)
+	if _, err := os.Stat(path); err == nil {
+		os.Remove(path)
+	}
+
+	reg, _ := loadRegistry()
+	var newReg []ChannelRegistryEntry
+	for _, entry := range reg {
+		if entry.ChannelID != channelID {
+			newReg = append(newReg, entry)
+		}
+	}
+	saveRegistry(newReg)
+
+	// If no channels remain, remove default token
+	if len(newReg) == 0 {
+		os.Remove(getChannelTokenPath(""))
+	} else {
+		// Update default token to the first channel in registry
+		token, err := loadChannelToken(newReg[0].ChannelID)
+		if err == nil {
+			data, _ := json.MarshalIndent(token, "", "  ")
+			os.WriteFile(getChannelTokenPath(""), data, 0600)
+		}
+	}
+
+	return nil
+}
+
+// DisconnectAccount removes the default OAuth token and first connected channel
 func DisconnectAccount() error {
-	path := getTokenPath()
+	reg, _ := loadRegistry()
+	if len(reg) > 0 {
+		return DisconnectChannel(reg[0].ChannelID)
+	}
+	path := getChannelTokenPath("")
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return nil // already disconnected
+		return nil
 	}
 	return os.Remove(path)
 }

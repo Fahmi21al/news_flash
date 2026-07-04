@@ -5,13 +5,10 @@
   // ── State ──
   let config = {
     gemini_voice: 'Kore',
-    mistral_voice_id: '',
     edge_tts_voice: 'id-ID-ArdiNeural',
   };
 
-  let mistralVoices: any[] = [];
   let edgeTTSVoices: any[] = [];
-  let loadingMistral = false;
   let saving = false;
   let saved = false;
   let errorMsg = '';
@@ -29,14 +26,12 @@
   let testText = 'Hari ini, pemerintah mengumumkan kebijakan baru yang berdampak besar bagi masyarakat luas. Mari kita simak perkembangannya.';
   let testResults: Record<string, { loading: boolean; audio: string | null; error: string | null }> = {
     gemini: { loading: false, audio: null, error: null },
-    mistral: { loading: false, audio: null, error: null },
     'edge-tts': { loading: false, audio: null, error: null },
   };
   let testingAll = false;
 
   onMount(async () => {
     await loadConfig();
-    await loadMistralVoices();
     await loadEdgeVoices();
   });
 
@@ -47,19 +42,6 @@
       config = { ...config, ...json };
     } catch (e) {
       console.error('Gagal load TTS config', e);
-    }
-  }
-
-  async function loadMistralVoices() {
-    loadingMistral = true;
-    try {
-      const res = await fetch(`${API_BASE}/tts/mistral-voices`);
-      const json = await res.json();
-      if (json.voices) mistralVoices = json.voices;
-    } catch (e) {
-      console.error('Gagal load Mistral voices', e);
-    } finally {
-      loadingMistral = false;
     }
   }
 
@@ -99,12 +81,6 @@
     }
   }
 
-  function getMistralVoiceLabel(voice: any) {
-    const tags = voice.tags?.join(', ') || '';
-    const lang = voice.languages?.join(', ') || '';
-    return `${voice.name} — ${voice.gender} (${lang})${tags ? ' · ' + tags : ''}`;
-  }
-
   // ── TTS Testing ──
   async function testProvider(provider: string) {
     if (!testText.trim()) return;
@@ -135,7 +111,7 @@
 
   async function testAllProviders() {
     testingAll = true;
-    for (const p of ['gemini', 'mistral', 'edge-tts']) {
+    for (const p of ['gemini', 'edge-tts']) {
       await testProvider(p);
     }
     testingAll = false;
@@ -143,7 +119,6 @@
 
   const providerTestConfig = [
     { key: 'gemini', label: 'Gemini TTS', color: 'indigo', icon: '🔵' },
-    { key: 'mistral', label: 'Mistral Voxtral', color: 'violet', icon: '🟣' },
     { key: 'edge-tts', label: 'Edge TTS', color: 'sky', icon: '🔷' },
   ];
 </script>
@@ -184,13 +159,10 @@
       {#each [
         { label: '1. Gemini', color: 'indigo' },
         { label: '→', color: 'zinc' },
-        { label: '2. Mistral', color: 'violet' },
-        { label: '→', color: 'zinc' },
-        { label: '3. Edge TTS', color: 'sky' },
+        { label: '2. Edge TTS', color: 'sky' },
       ] as item}
         <span class="text-xs font-bold px-2.5 py-1 rounded-full
           {item.color === 'indigo' ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30' :
-           item.color === 'violet' ? 'bg-violet-500/15 text-violet-300 border border-violet-500/30' :
            item.color === 'sky' ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30' :
            'text-zinc-600'}">
           {item.label}
@@ -221,53 +193,6 @@
           {/each}
         </select>
         <p class="text-[10px] text-zinc-600 mt-1.5">Voice ini digunakan sebagai default saat Generate Audio di Step 3.</p>
-      </div>
-    </div>
-
-    <!-- ── Mistral ── -->
-    <div class="p-5 bg-zinc-950 border border-violet-500/20 rounded-xl">
-      <div class="flex items-center gap-2 mb-4">
-        <div class="w-2 h-2 rounded-full bg-violet-500"></div>
-        <h3 class="text-sm font-bold text-violet-400">Provider 2 — Mistral Voxtral TTS</h3>
-        <span class="ml-auto text-[10px] bg-violet-500/10 text-violet-400 border border-violet-500/20 px-2 py-0.5 rounded-full">2 API Keys</span>
-      </div>
-      <div>
-        <label class="text-xs font-bold text-zinc-500 uppercase block mb-2" for="mistral-voice">
-          Pilihan Suara (Preset)
-          {#if loadingMistral}
-            <span class="text-violet-400 animate-pulse">— Memuat...</span>
-          {/if}
-        </label>
-
-        {#if mistralVoices.length > 0}
-          <select
-            id="mistral-voice"
-            bind:value={config.mistral_voice_id}
-            class="w-full bg-zinc-900 border border-zinc-700 px-3 py-2.5 rounded-lg text-white text-sm outline-none focus:border-violet-500 transition-colors"
-          >
-            <option value="">— Tidak digunakan (skip ke Edge TTS) —</option>
-            {#each mistralVoices as v}
-              <option value={v.id}>{getMistralVoiceLabel(v)}</option>
-            {/each}
-          </select>
-        {:else if !loadingMistral}
-          <div class="p-3 bg-amber-500/5 border border-amber-500/20 rounded-lg mb-2">
-            <p class="text-xs text-amber-400">⚠️ Gagal memuat daftar voice. Pastikan MISTRAL_API_KEYS terkonfigurasi.</p>
-          </div>
-          <input
-            type="text"
-            bind:value={config.mistral_voice_id}
-            placeholder="Masukkan Voice ID manual..."
-            class="w-full bg-zinc-900 border border-zinc-700 px-3 py-2.5 rounded-lg text-white text-sm outline-none focus:border-violet-500"
-          />
-        {:else}
-          <div class="h-10 bg-zinc-900 rounded-lg animate-pulse border border-zinc-800"></div>
-        {/if}
-
-        <p class="text-[10px] text-zinc-600 mt-1.5">
-          Kosongkan untuk melewati Mistral dan langsung ke Edge TTS.
-          Mistral Voxtral mendukung cross-lingual — voice Inggris bisa membacakan teks Indonesia.
-        </p>
       </div>
     </div>
 

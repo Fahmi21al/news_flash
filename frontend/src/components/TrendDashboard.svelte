@@ -21,6 +21,39 @@
 
   let refreshInterval: ReturnType<typeof setInterval> | null = null;
 
+  // Analysis State
+  let analyzingVideoId = '';
+  let analysisResult = '';
+  let showAnalysisModal = false;
+
+  async function runViralAnalysis(video: any) {
+    analyzingVideoId = video.video_id;
+    showAnalysisModal = true;
+    analysisResult = '';
+    try {
+      const res = await fetch(`${API_BASE}/trends/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          video_id: video.video_id || '',
+          title: video.title || '',
+          channel: video.channel || '',
+          views: video.views || '',
+        })
+      });
+      const json = await res.json();
+      if (json.analysis) {
+        analysisResult = json.analysis;
+      } else {
+        analysisResult = '⚠️ Gagal melakukan analisis: ' + (json.error || 'Unknown error');
+      }
+    } catch (e: any) {
+      analysisResult = '❌ Terjadi kesalahan koneksi: ' + e.message;
+    } finally {
+      analyzingVideoId = '';
+    }
+  }
+
   // ─── Fetch all trend data ───
   async function fetchTrends() {
     loading = true;
@@ -290,11 +323,16 @@
                   <p class="text-[11px] font-bold text-zinc-200 line-clamp-2 leading-tight">{v.title}</p>
                   <p class="text-[9px] text-zinc-500 mt-0.5">{v.channel} · {formatViews(v.views)}</p>
                 </div>
+                <button
+                  on:click|preventDefault|stopPropagation={() => runViralAnalysis(v)}
+                  class="opacity-0 group-hover:opacity-100 bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-2 py-0.5 text-[9px] rounded transition-all shrink-0">
+                  {analyzingVideoId === v.video_id ? '⏳' : '🔍 Analisis'}
+                </button>
                 <span class="text-[10px] text-zinc-700 group-hover:text-zinc-400 flex-shrink-0">#{i+1}</span>
               </a>
             {/each}
           </div>
-          <p class="text-[9px] text-zinc-700 mt-2 text-center">Sumber: YouTube Data API v3 — mostPopular regionCode=ID</p>
+          <p class="text-[9px] text-zinc-700 mt-2 text-center">Sumber: YouTube Data API v3 — mostPopular regionCode={geo}</p>
         {:else}
           <p class="text-xs text-zinc-600 py-4 text-center">Data YouTube Official tidak tersedia. Pastikan GOOGLE_API_KEY diset.</p>
         {/if}
@@ -337,6 +375,11 @@
                   <p class="text-[11px] font-bold text-zinc-200 line-clamp-2 leading-tight">{v.title}</p>
                   <p class="text-[9px] text-zinc-500 mt-0.5">{v.channel} · {formatViews(v.views)}</p>
                 </div>
+                <button
+                  on:click|preventDefault|stopPropagation={() => runViralAnalysis(v)}
+                  class="opacity-0 group-hover:opacity-100 bg-orange-600 hover:bg-orange-500 text-white font-bold px-2 py-0.5 text-[9px] rounded transition-all shrink-0">
+                  {analyzingVideoId === v.video_id ? '⏳' : '🔍 Analisis'}
+                </button>
                 <span class="text-[10px] text-zinc-700 group-hover:text-zinc-400 flex-shrink-0">#{i+1}</span>
               </a>
             {/each}
@@ -432,4 +475,74 @@
     <p>📡 Data Google Trends via SerpAPI · 📺 YouTube via Data API v3 (mostPopular) + SerpAPI YouTube</p>
     <p>⏱️ Auto-refresh setiap 15 menit · 🌏 Geo: {geo} · Klik keyword untuk Related Queries</p>
   </div>
+
+  <!-- ═══ VIRAL ANALYSIS MODAL ═══ -->
+  {#if showAnalysisModal}
+    <!-- svelte-ignore a11y-click-events-have-key-events -->
+    <!-- svelte-ignore a11y-no-static-element-interactions -->
+    <div class="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center z-50 p-4" on:click={() => showAnalysisModal = false}>
+      <div class="bg-zinc-900 border border-zinc-850 rounded-2xl max-w-2xl w-full max-h-[80vh] flex flex-col shadow-2xl overflow-hidden" on:click|stopPropagation>
+        <header class="p-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/20">
+          <h3 class="font-bold text-indigo-400 flex items-center gap-2 text-sm">
+            🔥 Analisis Viralitas AI
+          </h3>
+          <button class="text-zinc-400 hover:text-zinc-200 text-xs px-2 py-1 rounded border border-zinc-800 hover:bg-zinc-850 transition-colors" on:click={() => showAnalysisModal = false}>✕ Tutup</button>
+        </header>
+
+        <div class="p-6 overflow-y-auto text-zinc-350 text-xs leading-relaxed space-y-3">
+          {#if !analysisResult}
+            <div class="flex flex-col items-center justify-center py-16 space-y-4">
+              <span class="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></span>
+              <p class="text-zinc-400 font-semibold animate-pulse">Gemini sedang membedah data video...</p>
+              <p class="text-[10px] text-zinc-650 italic">Harap tunggu beberapa detik.</p>
+            </div>
+          {:else}
+            <div class="prose prose-invert max-w-none text-zinc-350 space-y-3.5">
+              {#each analysisResult.split('\n') as line}
+                {#if line.startsWith('1. ') || line.startsWith('2. ') || line.startsWith('3. ') || line.startsWith('4. ') || line.startsWith('5. ') || line.startsWith('**') || line.startsWith('- ')}
+                  {@const isHeader = line.startsWith('1. ') || line.startsWith('2. ') || line.startsWith('3. ') || line.startsWith('4. ') || line.startsWith('5. ')}
+                  {@const formattedLine = line.replace(/^\d+\.\s+\*\*(.*?)\*\*:/, '$1:')}
+                  {@const boldParts = formattedLine.split('**')}
+                  <div class={isHeader ? 'mt-4 border-b border-zinc-850 pb-1.5' : ''}>
+                    {#if isHeader}
+                      <h4 class="text-indigo-300 font-bold text-xs mb-1 uppercase tracking-wider">
+                        {#each boldParts as part, pi}
+                          {#if pi % 2 === 1}
+                            <span class="text-indigo-400 font-extrabold">{part}</span>
+                          {:else}
+                            {part}
+                          {/if}
+                        {/each}
+                      </h4>
+                    {:else}
+                      <p>
+                        {#each boldParts as part, pi}
+                          {#if pi % 2 === 1}
+                            <strong class="text-indigo-400 font-bold">{part}</strong>
+                          {:else}
+                            {part}
+                          {/if}
+                        {/each}
+                      </p>
+                    {/if}
+                  </div>
+                {:else if line.trim() !== ''}
+                  {@const boldParts = line.split('**')}
+                  <p>
+                    {#each boldParts as part, pi}
+                      {#if pi % 2 === 1}
+                        <strong class="text-indigo-450 font-semibold">{part}</strong>
+                      {:else}
+                        {part}
+                      {/if}
+                    {/each}
+                  </p>
+                {/if}
+              {/each}
+            </div>
+          {/if}
+        </div>
+      </div>
+    </div>
+  {/if}
 </div>
