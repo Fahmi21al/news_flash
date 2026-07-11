@@ -19,7 +19,7 @@
   let loadingUrl = false;
   let urlError = '';
   
-  const sources = ['Detik.com', 'Kompas.com', 'CNN Indonesia', 'Republika', 'Antara'];
+  const sources = ['Detik.com', 'CNN Indonesia', 'Okezone', 'NewsAPI - US', 'NewsAPI - UK', 'NewsAPI - AU', 'NewsAPI - SG'];
   const categories = ['Nasional', 'Ekonomi', 'Politik', 'Teknologi', 'Entertainment', 'Olahraga', 'Internasional'];
   
   async function scrapeNews() {

@@ -3,7 +3,7 @@
   import { API_BASE } from '../lib/api';
 
   const API = API_BASE;
-  const sources = ['Detik.com', 'Kompas.com', 'CNN Indonesia', 'Republika', 'Antara'];
+  const sources = ['Detik.com', 'CNN Indonesia', 'Okezone', 'NewsAPI - US', 'NewsAPI - UK', 'NewsAPI - AU', 'NewsAPI - SG'];
   const categories = ['Nasional', 'Ekonomi', 'Politik', 'Teknologi', 'Entertainment', 'Olahraga', 'Internasional'];
 
   let config = { schedules: [] };

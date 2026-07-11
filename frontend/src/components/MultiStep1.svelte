@@ -4,7 +4,7 @@
 
   const dispatch = createEventDispatcher();
 
-  const sources = ['Detik.com', 'Kompas.com', 'CNN Indonesia', 'Republika', 'Antara'];
+  const sources = ['Detik.com', 'CNN Indonesia', 'Okezone', 'NewsAPI - US', 'NewsAPI - UK', 'NewsAPI - AU', 'NewsAPI - SG'];
   const categories = ['Nasional', 'Ekonomi', 'Politik', 'Teknologi', 'Entertainment', 'Olahraga', 'Internasional'];
 
   const MAX_SELECTED = 8;

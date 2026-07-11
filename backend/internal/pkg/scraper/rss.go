@@ -47,16 +47,6 @@ var directRSSFeeds = map[string]map[string]string{
 		"Olahraga":      "https://sport.detik.com/rss",
 		"Internasional": "https://news.detik.com/rss",
 	},
-	"Kompas.com": {
-		// Kompas API RSS — returns articles with images
-		"Nasional":      "https://rss.kompas.com/api/feed/social?apikey=bc58c81819dff4b8d5c53540a2fc7ffd83e6314a",
-		"Ekonomi":       "https://rss.kompas.com/api/feed/social?apikey=bc58c81819dff4b8d5c53540a2fc7ffd83e6314a",
-		"Politik":       "https://rss.kompas.com/api/feed/social?apikey=bc58c81819dff4b8d5c53540a2fc7ffd83e6314a",
-		"Teknologi":     "https://rss.kompas.com/api/feed/social?apikey=bc58c81819dff4b8d5c53540a2fc7ffd83e6314a",
-		"Entertainment": "https://rss.kompas.com/api/feed/social?apikey=bc58c81819dff4b8d5c53540a2fc7ffd83e6314a",
-		"Olahraga":      "https://rss.kompas.com/api/feed/social?apikey=bc58c81819dff4b8d5c53540a2fc7ffd83e6314a",
-		"Internasional": "https://rss.kompas.com/api/feed/social?apikey=bc58c81819dff4b8d5c53540a2fc7ffd83e6314a",
-	},
 	"CNN Indonesia": {
 		"Nasional":      "https://www.cnnindonesia.com/nasional/rss",
 		"Ekonomi":       "https://www.cnnindonesia.com/ekonomi/rss",
@@ -66,28 +56,41 @@ var directRSSFeeds = map[string]map[string]string{
 		"Olahraga":      "https://www.cnnindonesia.com/olahraga/rss",
 		"Internasional": "https://www.cnnindonesia.com/internasional/rss",
 	},
-	"Republika": {
-		"Nasional":      "https://www.republika.co.id/rss/nasional/",
-		"Ekonomi":       "https://www.republika.co.id/rss/ekonomi/",
-		"Politik":       "https://www.republika.co.id/rss/nasional/",
-		"Teknologi":     "https://www.republika.co.id/rss/nasional/",
-		"Entertainment": "https://www.republika.co.id/rss/nasional/",
-		"Olahraga":      "https://www.republika.co.id/rss/nasional/",
-		"Internasional": "https://www.republika.co.id/rss/internasional/",
-	},
-	"Antara": {
-		"Nasional":      "https://www.antaranews.com/rss/top-news.xml",
-		"Ekonomi":       "https://www.antaranews.com/rss/ekonomi.xml",
-		"Politik":       "https://www.antaranews.com/rss/politik.xml",
-		"Teknologi":     "https://www.antaranews.com/rss/tekno.xml",
-		"Entertainment": "https://www.antaranews.com/rss/hiburan.xml",
-		"Olahraga":      "https://www.antaranews.com/rss/olahraga.xml",
-		"Internasional": "https://www.antaranews.com/rss/dunia.xml",
+	"Okezone": {
+		"Nasional":      "http://sindikasi.okezone.com/index.php/news/RSS2.0",
+		"Ekonomi":       "http://sindikasi.okezone.com/index.php/economy/RSS2.0",
+		"Politik":       "http://sindikasi.okezone.com/index.php/okezone/RSS2.0",
+		"Teknologi":     "http://sindikasi.okezone.com/index.php/techno/RSS2.0",
+		"Entertainment": "http://sindikasi.okezone.com/index.php/celebrity/RSS2.0",
+		"Olahraga":      "http://sindikasi.okezone.com/index.php/sports/RSS2.0",
+		"Internasional": "http://sindikasi.okezone.com/index.php/international/RSS2.0",
 	},
 }
 
 // ScrapeTrendingNews tries: Direct RSS → NewsAPI → NewsDataHub
 func ScrapeTrendingNews(source string, category string) ([]NewsItem, error) {
+	// If source is a NewsAPI country source
+	if strings.HasPrefix(source, "NewsAPI - ") {
+		countryName := strings.TrimPrefix(source, "NewsAPI - ")
+		var countryCode string
+		switch strings.ToUpper(countryName) {
+		case "US":
+			countryCode = "us"
+		case "UK":
+			countryCode = "gb"
+		case "AU", "AUSTRALIA":
+			countryCode = "au"
+		case "CA", "CANADA":
+			countryCode = "ca"
+		case "SG", "SINGAPORE":
+			countryCode = "sg"
+		default:
+			countryCode = "us" // default to us
+		}
+		log.Printf("[Scraper] Fetching from NewsAPI for country: %s (%s), category: %s", countryName, countryCode, category)
+		return scrapeFromNewsAPIWithCountry(countryCode, category)
+	}
+
 	// 1. Try Direct RSS Feed
 	log.Printf("[Scraper] Trying direct RSS feed for source: %s, category: %s", source, category)
 	items, err := scrapeFromDirectRSS(source, category)
@@ -457,6 +460,10 @@ var newsAPICategories = map[string]string{
 }
 
 func scrapeFromNewsAPI(category string) ([]NewsItem, error) {
+	return scrapeFromNewsAPIWithCountry("id", category)
+}
+
+func scrapeFromNewsAPIWithCountry(countryCode string, category string) ([]NewsItem, error) {
 	apiKey := os.Getenv("NEWSAPI_KEY")
 	if apiKey == "" {
 		return nil, fmt.Errorf("NEWSAPI_KEY is not set")
@@ -467,8 +474,8 @@ func scrapeFromNewsAPI(category string) ([]NewsItem, error) {
 		cat = "general"
 	}
 
-	url := fmt.Sprintf("https://newsapi.org/v2/top-headlines?country=id&category=%s&pageSize=%d&apiKey=%s",
-		cat, MaxNewsItems, apiKey)
+	url := fmt.Sprintf("https://newsapi.org/v2/top-headlines?country=%s&category=%s&pageSize=%d&apiKey=%s",
+		countryCode, cat, MaxNewsItems, apiKey)
 
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Get(url)
@@ -503,13 +510,13 @@ func scrapeFromNewsAPI(category string) ([]NewsItem, error) {
 		}
 		pub, _ := time.Parse(time.RFC3339, article.PublishedAt)
 		items = append(items, NewsItem{
-			ID:          fmt.Sprintf("newsapi-%d", i),
+			ID:          fmt.Sprintf("newsapi-%s-%d", countryCode, i),
 			Title:       article.Title,
 			Description: article.Description,
 			Content:     article.Content,
 			URL:         article.URL,
 			ImageURL:    article.URLToImage,
-			SourceName:  article.Source.Name,
+			SourceName:  fmt.Sprintf("NewsAPI (%s)", strings.ToUpper(countryCode)),
 			Category:    category,
 			PublishedAt: pub,
 		})
